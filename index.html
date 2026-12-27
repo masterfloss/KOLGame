@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Keys of Lisbon</title>
+<meta name="claude:search" content="A medieval adventure game set in Lisbon. Explore a parchment-style map, duel characters to win keys, and unlock landmarks such as the Sé, Belém Tower and São Jorge Castle to gain points and strength.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&family=IM+Fell+English:ital@0;1&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Keys of Lisbon</h1>
+    <p>Win the duels, claim the keys, take back the Castle.</p>
+  </header>
+  <section class="hud" aria-live="polite">
+    <div><span>Health</span><b id="hp"></b><i class="bar"><i id="hpbar"></i></i></div>
+    <div><span>Strength</span><b id="str"></b></div>
+    <div><span>Points</span><b id="pts"></b></div>
+    <div><span>Potions</span><b id="pot"></b></div>
+  </section>
+  <div class="frame">
+    <canvas id="map" aria-label="Map of medieval Lisbon"></canvas>
+    <div id="hint"></div>
+    <div id="modal" hidden><div class="scroll" role="dialog" aria-modal="true" id="box"></div></div>
+  </div>
+  <div class="under">
+    <div class="pad" aria-label="Movement">
+      <button data-d="up" aria-label="Up">▲</button>
+      <button data-d="left" aria-label="Left">◀</button>
+      <button data-d="down" aria-label="Down">▼</button>
+      <button data-d="right" aria-label="Right">▶</button>
+    </div>
+    <div class="ledger">
+      <h2>Keyring and landmarks</h2>
+      <ul id="keys"></ul>
+      <p>Arrow keys or WASD to walk, or tap the map.</p>
+      <button id="reset" class="btn">New quest</button>
+    </div>
+  </div>
+</main>
+<script src="game.js"></script>
+</body>
+</html>

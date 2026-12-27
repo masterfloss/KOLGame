@@ -1,0 +1,41 @@
+/* Layout: title, stat plaques, framed map, d-pad beside ledger */
+:root{--wood:#2a1a0f;--oak:#4a2f1b;--parch:#e8d5a7;--ink:#33200f;--gold:#c9992e;--blood:#8c2318;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--wood) repeating-linear-gradient(90deg,#0000 0 70px,#0004 70px 72px);color:var(--parch);font:17px/1.4 "IM Fell English",Georgia,serif}
+main{max-width:920px;margin:0 auto;padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font:900 clamp(28px,7vw,48px)/1.1 Cinzel,Georgia,serif;color:var(--gold);text-align:center;margin:0;text-shadow:0 3px 0 #000}
+header p{text-align:center;margin:4px 0 12px;font-style:italic}
+h2{font:600 17px Cinzel,Georgia,serif;margin:0 0 6px}
+.hud{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:6px;margin-bottom:8px}
+.hud>div{background:var(--oak);border:2px solid var(--gold);border-radius:3px;padding:4px 6px;text-align:center;min-width:0}
+.hud span{display:block;font-size:13px}
+.hud b{font:600 18px Cinzel,Georgia,serif;font-variant-numeric:tabular-nums}
+.bar{display:block;height:6px;background:#0008}
+.bar i{display:block;height:100%;background:#c0392b;transition:width .3s}
+.frame{position:relative;border:6px ridge var(--gold);background:var(--parch)}
+canvas{display:block;width:100%;height:min(62vh,560px);min-height:380px;touch-action:none;cursor:pointer}
+#hint{position:absolute;left:8px;right:8px;bottom:8px;text-align:center;background:#2a1a0fe0;padding:4px 8px;pointer-events:none}
+#modal{position:absolute;inset:0;background:#1208;display:grid;place-items:center;padding:10px;overflow:auto}
+.scroll{background:var(--parch);color:var(--ink);border:4px double var(--oak);box-shadow:0 8px 24px #000a;padding:16px;width:min(440px,100%);max-height:100%;overflow:auto;text-align:center}
+.scroll h2{font-size:21px;color:var(--blood)}
+.scroll p{margin:6px 0}
+.fighters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}
+.log{min-height:3em;font-style:italic}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+button{font-family:Cinzel,Georgia,serif;font-weight:600;cursor:pointer;background:var(--oak);color:var(--parch);border:2px solid var(--gold);border-radius:3px}
+button:hover:not(:disabled){background:var(--blood)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid #fff}
+.btn{padding:8px 14px;font-size:15px}
+.under{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;align-items:flex-start;justify-content:center}
+.pad{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:5px;user-select:none;-webkit-user-select:none}
+.pad button{font-size:20px;touch-action:none}
+.pad [data-d=up]{grid-column:2}
+.pad [data-d=left]{grid-area:2/1}
+.pad [data-d=down]{grid-area:2/2}
+.pad [data-d=right]{grid-area:2/3}
+.ledger{flex:1;min-width:0;flex-basis:240px}
+ul{list-style:none;padding:0;margin:0}
+li{border-bottom:1px solid #c9992e55;padding:3px 0}
+li.done{color:var(--gold)}
