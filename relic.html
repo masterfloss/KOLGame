@@ -1,0 +1,246 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Relic Road</title>
+<meta name="claude:search" content="The Relic Road is a browser trading game set in Portugal around 1290. You play an almocreve, a muleteer, who buys and sells love-luring holy relics between towns on a map while facing thieves, toll collectors and other dangers.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Uncial+Antiqua&family=Alegreya:ital,wght@0,400;0,700;1,400&display=swap">
+<style>
+/* layout: status strip, then map beside a town ledger; stacks on phones */
+:root{--night:#17264a;--vellum:#efe3c2;--vellum2:#e2d1a4;--ink:#2a1c12;--red:#9c2a1b;--gold:#c99a2e;--moss:#4d6b35;color-scheme:light;
+--head:'Uncial Antiqua',Georgia,serif;--body:'Alegreya',Georgia,serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--night);color:var(--ink);font:16px/1.45 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+main{max-width:980px;margin:auto;display:grid;gap:12px}
+h1{font:400 clamp(26px,6vw,40px)/1.15 var(--head);color:var(--gold);margin:0;text-align:center}
+.sub{color:var(--vellum);text-align:center;margin:0;font-style:italic}
+h2,h3{font-family:var(--head);font-weight:400;margin:0 0 8px}
+h2{font-size:22px;color:var(--red)}h3{font-size:16px}
+.panel{background:var(--vellum);border:3px double var(--gold);padding:14px;min-width:0}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 10px;font-variant-numeric:tabular-nums}
+#stats div{text-align:center}#stats b{display:block;font-size:19px}#stats small{font-size:13px}
+.cols{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:12px;align-items:start}
+@media(max-width:700px){.cols{grid-template-columns:1fr}#stats b{font-size:17px}}
+svg{display:block;width:100%;height:auto;max-height:620px}
+.town{cursor:pointer}.town circle{fill:var(--vellum);stroke:var(--ink);stroke-width:2}
+.town.near circle{fill:var(--gold)}.town.here circle{fill:var(--red)}
+.town text{font:700 11px var(--body);fill:var(--ink);paint-order:stroke;stroke:var(--vellum2);stroke-width:3px}
+button{font:700 15px var(--body);background:var(--night);color:var(--vellum);border:2px solid var(--gold);padding:7px 12px;cursor:pointer;border-radius:3px}
+button:hover:not(:disabled){background:var(--red)}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,.town:focus-visible circle{outline:3px solid var(--red);stroke:var(--red);stroke-width:4}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+section{border-top:1px solid var(--gold);padding-top:10px;margin-top:12px}
+.price{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+#log{max-height:180px;overflow:auto;margin:0;padding-left:18px}#log li:first-child{font-weight:700}
+#modal{position:fixed;inset:0;background:rgba(10,14,30,.82);display:grid;place-items:center;padding:16px;z-index:20;overflow:auto}
+#modal .panel{max-width:460px;width:100%;max-height:100%;overflow:auto}
+#modal .row{margin-top:12px}
+</style>
+
+<main>
+<header><h1>The Relic Road</h1><p class="sub">Portugal, in the reign of King Dinis, Anno Domini 1290</p></header>
+<div id="stats" class="panel"></div>
+<div class="cols">
+  <div class="panel"><svg id="map" viewBox="0 0 290 540" role="group" aria-label="Map of the Kingdom of Portugal"></svg>
+    <small>Red: you are here. Gold: towns one road away.</small></div>
+  <div class="panel" id="town"></div>
+</div>
+<div class="panel"><h3>The muleteer's chronicle</h3><ul id="log"></ul></div>
+<div class="row" style="justify-content:center"><button id="help">How to play</button><button id="restart">New journey</button></div>
+</main>
+<div id="modal" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt"></h2><p id="mb"></p><div class="row" id="ma"></div></div></div>
+
+<script>
+const GOAL=1500,DAYS=90,KEY='relicRoad1';
+// name: [lon, lat, base price, flavour, label dx, label anchor]
+const T={
+ 'Bragança':[-6.76,41.81,26,'A frontier town of cold winds and short tempers.',-8,'end'],
+ 'Braga':[-8.43,41.55,14,'The archbishop\'s city. Relics are plentiful here, some of them even old.',-8,'end'],
+ 'Guimarães':[-8.29,41.40,19,'Cradle of the kingdom. The ladies of the castle are curious.',8,'start'],
+ 'Porto':[-8.61,41.14,31,'Burghers and sailors quarrel with the bishop and spend freely.',-8,'end'],
+ 'Guarda':[-7.27,40.54,23,'High, strong and freezing. Lonely winters help business.',8,'start'],
+ 'Coimbra':[-8.42,40.21,28,'Clerks and students, all of them hopelessly in love.',8,'start'],
+ 'Leiria':[-8.81,39.74,25,'The king\'s pine forests shelter many a lurking man.',-8,'end'],
+ 'Tomar':[-8.41,39.60,20,'Templar country. Old things from Outremer change hands quietly.',8,'start'],
+ 'Santarém':[-8.68,39.23,33,'A royal town with a great fair above the Tagus.',8,'start'],
+ 'Lisboa':[-9.14,38.72,42,'The great city. Rich buyers, sharp eyes, many officials.',-6,'end'],
+ 'Elvas':[-7.16,38.88,29,'Castilian merchants cross here with heavy purses.',-8,'end'],
+ 'Évora':[-7.91,38.57,34,'Nobles of the south, bored and well provided.',8,'start'],
+ 'Beja':[-7.86,38.01,22,'Wheat lands and frank old women who know a fake.',8,'start'],
+ 'Silves':[-8.44,37.19,38,'In the Algarve, far from everything. Exotic wonders fetch high prices.',8,'start']};
+const ROADS=[['Bragança','Guimarães',4],['Bragança','Guarda',4],['Braga','Guimarães',1],['Braga','Porto',2],['Guimarães','Porto',2],['Porto','Coimbra',3],['Porto','Guarda',4],['Guarda','Coimbra',4],['Guarda','Tomar',5],['Coimbra','Leiria',2],['Coimbra','Tomar',2],['Leiria','Tomar',1],['Leiria','Lisboa',3],['Tomar','Santarém',2],['Santarém','Lisboa',2],['Santarém','Évora',3],['Lisboa','Évora',3],['Évora','Elvas',2],['Guarda','Elvas',6],['Évora','Beja',2],['Beja','Silves',3],['Lisboa','Silves',6]];
+const UP={bags:['Larger saddlebags',80,'Carry 25 relics instead of 12'],false:['False-bottomed chest',110,'Much better at hiding from collectors'],dog:['Alentejo mastiff',120,'Scares wolves and thieves'],guard:['Hired crossbowman',220,'Wins fights, but costs 2 more a day'],letter:['Letter "from Rome"',150,'Calms officials. Probably not from Rome']};
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const chance=p=>Math.random()<p;
+const $=id=>document.getElementById(id);
+let S;
+
+function fresh(){
+ S={town:'Braga',day:1,coin:100,relics:2,health:100,susp:0,up:{},mod:{},stock:{},log:[],over:false,preached:false,rumour:null};
+ for(const n in T){S.mod[n]=(rnd(88,112))/100;S.stock[n]=rnd(5,10)}
+ note('You set out from Braga with one stubborn mule named Dona Urraca, 100 libras and two Holy Relics.');
+}
+const cap=()=>S.up.bags?25:12;
+const price=n=>Math.max(5,Math.round(T[n][2]*S.mod[n]));
+const buyP=n=>Math.ceil(price(n)*1.08);
+const sellP=n=>Math.floor(price(n)*.92);
+const upkeep=()=>S.up.guard?4:2;
+const note=t=>{S.log.unshift('Day '+S.day+': '+t);S.log.length=Math.min(S.log.length,40)};
+const hurt=n=>{S.health=Math.max(0,S.health-n)};
+const pay=n=>{n=Math.min(S.coin,Math.round(n));S.coin-=n;return n};
+const lose=n=>{n=Math.min(S.relics,n);S.relics-=n;return n};
+const heat=n=>{S.susp=Math.max(0,Math.min(100,S.susp+n))};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+function dialog(title,text,choices){
+ return new Promise(res=>{
+  $('mt').textContent=title;$('mb').textContent=text;$('ma').innerHTML='';
+  for(const [label,val,off] of choices){const b=document.createElement('button');b.textContent=label;b.disabled=!!off;
+   b.onclick=()=>{$('modal').hidden=true;res(val)};$('ma').appendChild(b)}
+  $('modal').hidden=false;const f=$('ma').querySelector('button:not(:disabled)');f&&f.focus();
+ });
+}
+const tell=async(title,text)=>{note(text);await dialog(title,text,[['Continue',1]])};
+async function ask(title,text,opts){ // opts: [label, fn, disabled]
+ const fn=await dialog(title,text,opts.map(o=>[o[0],o[1],o[2]]));
+ const out=fn();render();await tell(title,out);
+}
+
+// ---------- encounters ----------
+const E={
+ thieves:()=>{const g=S.up.guard?.35:0,d=S.up.dog?.15:0,toll=Math.max(10,Math.round(S.coin*.3));
+  return ask('Thieves!','Three ragged men step out of the trees. "Your purse or your skin, muleteer."',[
+  ['Pay '+Math.min(toll,S.coin)+' libras',()=>'You hand over '+pay(toll)+' libras. They bless you as they leave.'],
+  ['Fight',()=>{if(chance(.35+g+d)){const c=rnd(8,30);S.coin+=c;return 'You lay about you with your staff. They flee and drop '+c+' libras.'}hurt(rnd(18,35));return 'You are beaten soundly and robbed of '+pay(toll)+' libras.'}],
+  ['Run',()=>{if(chance(.5+d))return 'Dona Urraca, for once, runs. You escape.';hurt(rnd(8,18));return 'They catch you and take '+lose(rnd(1,3))+' relic(s).'}],
+  ['Offer a relic',()=>{lose(1);return 'The youngest thief has long admired a miller\'s daughter. They take one relic and wish you well.'},S.relics<1]])},
+ collector:()=>{const tax=Math.round(6+S.relics*3+S.coin*.04);
+  return ask('The king\'s toll collector','An officer of the almoxarife blocks the bridge. "Toll is due on all goods. What is in those bags?"',[
+  ['Pay '+tax+' libras',()=>{if(S.coin>=tax){pay(tax);heat(-6);return 'You pay. He even writes it down.'}const p=pay(tax);return 'You give all '+p+' libras you have. He seizes '+lose(2)+' relic(s) for the rest.'}],
+  ['Hide the relics',()=>{if(chance(S.up.false?.9:.45))return 'He finds nothing but onions and lets you pass.';heat(15);return 'He finds them. You lose '+pay(tax*2)+' libras in fines and '+lose(2)+' relic(s).'}],
+  ['Bribe him with a relic',()=>{lose(1);if(chance(.75))return 'He blushes, pockets it and suddenly sees nothing at all.';heat(20);pay(tax);return 'He is a happily married man. He keeps the relic AND the toll.'},S.relics<1],
+  ['Show the letter from Rome',()=>{if(chance(.7))return 'He cannot read Latin, but the seal is very large. Pass.';heat(25);pay(tax*2);return 'He can read Latin. A heavy fine follows.'},!S.up.letter]])},
+ wolves:()=>S.up.dog?tell('Wolves','Eyes glow in the dusk, but your mastiff sends the wolves away.'):
+  ask('Wolves','Howling circles your small camp.',[
+  ['Build a great fire and keep watch',()=>{hurt(8);return 'A sleepless night, but you and the mule are whole.'}],
+  ['Charge them with a torch',()=>{if(chance(.6))return 'The pack scatters.';hurt(rnd(15,30));return 'One of them takes a mouthful of your leg.'}]]),
+ friar:()=>ask('A zealous friar','A barefoot friar eyes your bags. "I hear someone sells sinful charms under holy names."',[
+  ['Give alms (15 libras)',()=>{pay(15);heat(-20);return 'He blesses you and forgets your face.'},S.coin<15],
+  ['Argue theology',()=>{if(chance(.45)){heat(-10);return 'You quote a saint you invented. He is too proud to admit not knowing him.'}heat(20);return 'He promises to warn every parish about you.'}],
+  ['Walk on in silence',()=>{heat(8);return 'He takes note of you and your mule.'}]]),
+ widow:()=>{const p=Math.round(price(S.town)*1.9);return ask('A widow on the road','"Seven years in black," she sighs. "Have you anything that would make the blacksmith notice me?"',[
+  ['Sell one for '+p+' libras',()=>{lose(1);S.coin+=p;heat(4);return 'She hurries off toward the forge, clutching the relic.'},S.relics<1],
+  ['Give her advice for free',()=>{hurt(-10);return '"Bathe, and speak to him." She feeds you a fine stew in thanks.'}]])},
+ husband:()=>ask('A jealous husband','"My wife bought one of your relics. Now the whole parish visits!" He carries a hoe.',[
+  ['Refund him 30 libras',()=>{pay(30);return 'He counts it twice and goes home grumbling.'},S.coin<30],
+  ['Sell him one too, at half price',()=>{lose(1);const c=Math.round(price(S.town)/2);S.coin+=c;return 'Fair is fair. He pays '+c+' libras and leaves hopeful.'},S.relics<1],
+  ['Flee',()=>{if(chance(.6))return 'You outrun him.';hurt(rnd(10,22));return 'The hoe finds your back.'}]]),
+ ford:()=>ask('A swollen river','Spring rain has drowned the ford.',[
+  ['Cross now',()=>{if(chance(.65))return 'Wet to the chest, but across.';hurt(8);return 'The current takes '+lose(rnd(1,3))+' relic(s). Someone downstream will have a lively week.'}],
+  ['Wait a day',()=>{S.day++;pay(upkeep());return 'The water falls. You cross safely, one day later.'}],
+  ['Pay the ferryman (8 libras)',()=>{pay(8);return 'The ferryman poles you across and asks no questions.'},S.coin<8]]),
+ templar:()=>ask('A knight of the Temple','"I vowed chastity," says the knight, "but my squire did not. What do you charge?"',[
+  ['Sell at a fair price',()=>{const c=price(S.town)+12;lose(1);S.coin+=c;heat(-8);return 'He pays '+c+' libras and escorts you for a league.'},S.relics<1],
+  ['Decline politely',()=>'He shrugs and rides on.']]),
+ gambler:()=>ask('Dice by the roadside','A smiling stranger rattles his dice. "Double or nothing, 25 libras."',[
+  ['Play',()=>{if(chance(.42)){S.coin+=25;return 'You win 25 libras and leave before he changes dice.'}pay(25);return 'You lose 25 libras. The dice looked heavy.'},S.coin<25],
+  ['Keep walking',()=>'Dona Urraca approves.']]),
+ pilgrim:()=>tell('Pilgrims to Santiago',chance(.5)?(S.health=Math.min(100,S.health+15),'Pilgrims share bread and wine with you. You feel stronger.'):(S.susp=Math.max(0,S.susp-10),'You walk among pilgrims and look very devout. Suspicion fades.')),
+ mule:()=>{S.day++;pay(upkeep());return tell('Dona Urraca','The mule sits down in the road and stays there until tomorrow. No argument moves her.')}
+};
+
+async function travel(to,days,wild){
+ S.preached=false;S.rumour=null;
+ for(let i=0;i<days+(wild?1:0);i++){
+  S.day++;
+  const cost=upkeep();if(S.coin>=cost)S.coin-=cost;else{S.coin=0;hurt(9);note('No coin for bread or barley. You go hungry.')}
+  for(const n in T){S.mod[n]+=(1-S.mod[n])*.08+(Math.random()-.5)*.09;S.mod[n]=Math.max(.6,Math.min(1.5,S.mod[n]));if(chance(.4))S.stock[n]=Math.min(10,S.stock[n]+1)}
+  render();
+  if(S.health>0&&chance(.3)){
+   const pool=wild?['thieves','thieves','thieves','wolves','wolves','ford','husband','gambler','mule','widow']:['collector','collector','collector','thieves','friar','widow','husband','templar','gambler','pilgrim','ford','mule'];
+   await E[pool[rnd(0,pool.length-1)]]();render();
+  }
+  if(S.health<=0)return finish();
+ }
+ S.town=to;note('You arrive at '+to+'.');
+ if(chance(.2)){const up=chance(.5);S.mod[to]*=up?1.4:.7;await tell(up?'Wedding season in '+to:'A stern sermon in '+to,up?'Every unwed soul is looking for help. Prices soar.':'The priest has denounced love charms. Prices drop.')}
+ if(S.susp>=50&&chance(S.susp/160)){
+  if(S.up.letter&&chance(.5))await tell('The meirinho','An officer of justice studies your letter from Rome and, doubtfully, lets you go.');
+  else{const f=pay(S.coin*.35),r=lose(Math.ceil(S.relics/2));S.susp=25;S.day+=2;await tell('Arrested in '+to,'The meirinho holds you two days for peddling false holiness. You lose '+f+' libras and '+r+' relic(s).')}
+ }
+ check();
+}
+function check(){
+ if(S.health<=0||S.coin>=GOAL||S.day>DAYS||(S.relics===0&&S.coin<buyP(S.town)))return finish();
+ save();render();
+}
+async function finish(){
+ S.over=true;save();render();
+ const [t,x]=S.health<=0?['Here lies the muleteer','Your road ends in a ditch. Dona Urraca walks home without you.']:
+  S.coin>=GOAL?['A man of property','With '+S.coin+' libras by day '+S.day+', you buy a house, a vineyard and a pardon. You never need a relic yourself.']:
+  S.day>DAYS?['The season ends',DAYS+' days have passed. You hold '+S.coin+' libras of the '+GOAL+' you dreamed of.']:
+  ['Ruined','No relics and not enough coin to buy one. You take up turnips.'];
+ await dialog(t,x,[['Start a new journey',1]]);fresh();save();render();
+}
+
+// ---------- town actions ----------
+function buy(n){while(n-->0&&S.relics<cap()&&S.stock[S.town]>0&&S.coin>=buyP(S.town)){S.coin-=buyP(S.town);S.relics++;S.stock[S.town]--;S.mod[S.town]*=1.025}save();render()}
+function sell(n){let got=0,c=0;while(n-->0&&S.relics>0){got+=sellP(S.town);S.coin+=sellP(S.town);S.relics--;c++;S.mod[S.town]=Math.max(.5,S.mod[S.town]*.955);heat(2)}
+ if(c)note('Sold '+c+' relic(s) in '+S.town+' for '+got+' libras.');check()}
+function preach(){S.preached=true;S.day++;pay(upkeep());heat(12);
+ if(chance(.75)){S.mod[S.town]=Math.min(1.8,S.mod[S.town]*1.25);note('Your tale of the relic\'s miracles moves the crowd. Prices rise.')}
+ else{hurt(8);note('A heckler knows your tale is false. Cabbages fly.')}check()}
+function rest(){if(S.coin<12)return;S.coin-=12;S.day++;S.health=Math.min(100,S.health+30);heat(-10);
+ const names=Object.keys(T).filter(n=>n!==S.town).sort((a,b)=>price(b)-price(a)),n=names[rnd(0,2)];
+ S.rumour='A tavern drinker swears relics fetch about '+sellP(n)+' libras in '+n+'.';note(S.rumour);check()}
+
+async function choose(to,days){
+ const w=await dialog('Road to '+to,'The king\'s road takes '+days+' day(s), with toll collectors. The goat track takes '+(days+1)+', with no officials but more wolves and thieves.',[["King's road",0],['Goat track',1],['Stay',-1]]);
+ if(w>=0){await travel(to,days,!!w)}
+}
+const neighbours=()=>ROADS.filter(r=>r[0]===S.town||r[1]===S.town).map(r=>[r[0]===S.town?r[1]:r[0],r[2]]);
+
+// ---------- drawing ----------
+const xy=(lon,lat)=>[(lon+9.75)*78+12,(42.25-lat)*100+6];
+const OUT=[[-8.87,41.87],[-8.2,42.14],[-8.1,41.82],[-7.2,41.88],[-6.55,41.93],[-6.2,41.57],[-6.93,41.03],[-6.82,40.3],[-7.0,39.68],[-7.53,39.66],[-7.0,39.1],[-7.33,38.45],[-6.95,38.18],[-7.5,37.55],[-7.4,37.18],[-7.9,37.0],[-8.6,37.1],[-8.99,37.02],[-8.8,37.9],[-8.8,38.45],[-9.22,38.41],[-9.2,38.67],[-9.5,38.78],[-9.35,39.35],[-8.9,40.0],[-8.65,40.7],[-8.68,41.15]];
+function drawMap(){
+ const near=Object.fromEntries(neighbours());
+ let h='<polygon points="'+OUT.map(p=>xy(...p).join(',')).join(' ')+'" fill="#e2d1a4" stroke="#2a1c12" stroke-width="1.5"/>';
+ for(const [a,b] of ROADS){const p=xy(...T[a]),q=xy(...T[b]),on=a===S.town||b===S.town;h+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${on?'#9c2a1b':'#8a7450'}" stroke-width="${on?2.5:1}" stroke-dasharray="4 3"/>`}
+ for(const n in T){const [x,y]=xy(...T[n]),c=n===S.town?'here':n in near?'near':'';
+  h+=`<g class="town ${c}" data-n="${n}" ${n in near?'tabindex="0" role="button" aria-label="Travel to '+n+'"':''}><circle cx="${x}" cy="${y}" r="${c?7:5}"/><text x="${x+T[n][4]}" y="${y+4}" text-anchor="${T[n][5]}">${n}</text></g>`}
+ $('map').innerHTML=h;
+ $('map').querySelectorAll('.near').forEach(g=>{const n=g.dataset.n;g.onclick=()=>choose(n,near[n]);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(n,near[n])}}})
+}
+function render(){
+ $('stats').innerHTML=[['Libras',S.coin+' / '+GOAL],['Holy Relics',S.relics+' / '+cap()],['Health',S.health],['Day',S.day+' / '+DAYS]].map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')+
+  `<div style="grid-column:1/-1"><small>Suspicion of the authorities: <strong>${S.susp}%</strong>${S.susp>=50?' (you may be arrested!)':''}</small></div>`;
+ const n=S.town,no=S.over;
+ $('town').innerHTML=`<h2>${n}</h2><p><i>${T[n][3]}</i></p>
+ <section><h3>Market</h3><p>The going rate is <span class="price">${price(n)}</span> libras. You buy at ${buyP(n)} and sell at ${sellP(n)}. ${S.stock[n]} relic(s) on offer.</p>
+ <div class="row"><button data-a="b1">Buy 1</button><button data-a="bm">Buy max</button><button data-a="s1">Sell 1</button><button data-a="sm">Sell all</button></div></section>
+ <section><h3>Around town</h3><div class="row"><button data-a="rest">Sleep at the inn (12 libras, 1 day)</button><button data-a="preach">Preach in the square (1 day)</button></div>${S.rumour?'<p>'+S.rumour+'</p>':''}</section>
+ <section><h3>Travel</h3><div class="row">${neighbours().map(([t,d])=>`<button data-go="${t}" data-d="${d}">${t} (${d}d)</button>`).join('')}</div></section>
+ <section><h3>Fair stalls</h3><div class="row">${Object.entries(UP).map(([k,[l,c,d]])=>`<button data-u="${k}" title="${d}" ${S.up[k]||S.coin<c?'disabled':''}>${l}: ${S.up[k]?'owned':c}</button>`).join('')}</div>
+ <p><small>${Object.values(UP).map(u=>u[0]+': '+u[2]).join('. ')}.</small></p></section>`;
+ const q=a=>$('town').querySelector(`[data-a="${a}"]`);
+ const set=(a,f,off)=>{q(a).onclick=f;q(a).disabled=off||no};
+ const noBuy=S.relics>=cap()||S.stock[n]<1||S.coin<buyP(n);
+ set('b1',()=>buy(1),noBuy);set('bm',()=>buy(99),noBuy);set('s1',()=>sell(1),!S.relics);set('sm',()=>sell(99),!S.relics);
+ set('rest',rest,S.coin<12);set('preach',preach,S.preached);
+ $('town').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>choose(b.dataset.go,+b.dataset.d));
+ $('town').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const [l,c]=UP[b.dataset.u];if(S.up[b.dataset.u]||S.coin<c)return;S.coin-=c;S.up[b.dataset.u]=true;note('Bought: '+l+'.');check()});
+ $('log').innerHTML=S.log.map(t=>'<li>'+t+'</li>').join('');
+ drawMap();
+}
+const intro=()=>dialog('Good morrow, almocreve','You trade in Holy Relics, said to draw men or women to whoever wears them. Buy where they are cheap, sell where hearts are desperate, and reach '+GOAL+' libras within '+DAYS+' days. Watch your health, and keep the authorities from growing suspicious. Each sale lowers the local price, so keep moving. Tap a gold town to travel.',[['To the road',1]]);
+$('help').onclick=intro;
+$('restart').onclick=async()=>{if(await dialog('New journey?','Your current progress will be lost.',[['Start over',1],['Cancel',0]])){fresh();save();render()}};
+
+let loaded=false;
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.town in T&&!d.over){S=d;loaded=true}}catch(e){}
+if(!loaded)fresh();
+render();
+if(!loaded)intro();
+</script>
